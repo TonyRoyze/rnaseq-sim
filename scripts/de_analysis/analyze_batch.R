@@ -223,12 +223,15 @@ for (i in seq_len(nrow(jobs))) {
     pipeline_context(sprintf("analysis job %d/%d | %s / %s / %s",
                              i, nrow(jobs), job$dataset_id, job$method, job$setting_id))
 
-    run_error <- tryCatch(log_pipeline_errors({
+    run_error <- tryCatch({
       if (!identical(last_dataset, job$dataset_id)) {
-        dataset <- readRDS(job$input_file)
-        if (is.null(dataset$simulated$dge) || is.null(dataset$simulated$truth$is_de)) {
-          stop("Not a generated custom-simulation dataset: ", job$input_file)
-        }
+        dataset <- log_pipeline_errors({
+          loaded <- readRDS(job$input_file)
+          if (is.null(loaded$simulated$dge) || is.null(loaded$simulated$truth$is_de)) {
+            stop("Not a generated custom-simulation dataset: ", job$input_file)
+          }
+          loaded
+        })
         last_dataset <- job$dataset_id
       }
       simulated <- dataset$simulated
@@ -240,31 +243,49 @@ for (i in seq_len(nrow(jobs))) {
       analysis_seed <- as.integer(dataset$seed + job$setting_index * 17L)
       unsupported <- sparse_normalization_reason(analysis_dge$counts, spec)
       if (!is.null(unsupported)) unsupported else {
-        p <- run_method_setting(analysis_dge, spec, seed = analysis_seed)
-        gene_ids <- rownames(analysis_dge$counts)
-        truth <- truth[match(names(p), gene_ids)]
-        metrics <- summarize_method_result(p, truth)
-        result <- list(
-          dataset_id = job$dataset_id,
-          input_file = job$input_file,
-          simulation_scenario = dataset$scenario,
-          simulation_seed = dataset$seed,
-          analysis_seed = analysis_seed,
-          method = job$method,
-          setting_id = spec$setting_id,
-          setting_args = spec$args,
-          score_type = if (job$method == "NOISeq") "1 - NOISeq probability (ranking score)" else "p-value",
-          gene_results = data.frame(gene = names(p), p_value = p,
-                                    is_de = truth, adjusted_p_value = stats::p.adjust(p, "BH")),
-          metrics = metrics
+        method_outcome <- tryCatch(
+          withCallingHandlers(
+            list(p = run_method_setting(analysis_dge, spec, seed = analysis_seed)),
+            error = function(e) {
+              if (is.null(unsupported_analysis_reason(e, spec))) {
+                pipeline_diagnostic("R ERROR", conditionMessage(e), sys.calls())
+              }
+            }
+          ),
+          error = function(e) {
+            reason <- unsupported_analysis_reason(e, spec)
+            if (!is.null(reason)) reason else e
+          }
         )
-        dir.create(dirname(output_path), recursive = TRUE, showWarnings = FALSE)
-        tmp <- paste0(output_path, ".", Sys.getpid(), ".tmp")
-        saveRDS(result, tmp, compress = "xz")
-        if (!file.rename(tmp, output_path)) stop("Could not finalize analysis result.")
-        NULL
+        if (is.character(method_outcome) || inherits(method_outcome, "error")) {
+          method_outcome
+        } else log_pipeline_errors({
+          p <- method_outcome$p
+          gene_ids <- rownames(analysis_dge$counts)
+          truth <- truth[match(names(p), gene_ids)]
+          metrics <- summarize_method_result(p, truth)
+          result <- list(
+            dataset_id = job$dataset_id,
+            input_file = job$input_file,
+            simulation_scenario = dataset$scenario,
+            simulation_seed = dataset$seed,
+            analysis_seed = analysis_seed,
+            method = job$method,
+            setting_id = spec$setting_id,
+            setting_args = spec$args,
+            score_type = if (job$method == "NOISeq") "1 - NOISeq probability (ranking score)" else "p-value",
+            gene_results = data.frame(gene = names(p), p_value = p,
+                                      is_de = truth, adjusted_p_value = stats::p.adjust(p, "BH")),
+            metrics = metrics
+          )
+          dir.create(dirname(output_path), recursive = TRUE, showWarnings = FALSE)
+          tmp <- paste0(output_path, ".", Sys.getpid(), ".tmp")
+          saveRDS(result, tmp, compress = "xz")
+          if (!file.rename(tmp, output_path)) stop("Could not finalize analysis result.")
+          NULL
+        })
       }
-    }), error = identity)
+    }, error = identity)
 
     if (inherits(run_error, "error")) {
       jobs$status[i] <- "failed"
@@ -278,7 +299,9 @@ for (i in seq_len(nrow(jobs))) {
       jobs$status[i] <- "unsupported"
       jobs$error[i] <- run_error
       analysis_counts["unsupported"] <- analysis_counts["unsupported"] + 1L
-      cat(sprintf("UNSUPPORTED %s/%s | %s\n", job$method, spec$setting_id, run_error))
+      cat(sprintf("UNSUPPORTED %s/%s | elapsed %.3f sec | %s\n",
+                  job$method, spec$setting_id,
+                  proc.time()[["elapsed"]] - job_started_at, run_error))
     } else {
       jobs$status[i] <- "complete"
       analysis_counts["complete"] <- analysis_counts["complete"] + 1L
@@ -303,6 +326,6 @@ pipeline_context("analysis final manifest")
 write_manifest()
 cat(sprintf("ANALYSIS SUMMARY: %d calculated, %d failed, %d existing results skipped.\n",
             analysis_counts["complete"], analysis_counts["failed"], analysis_counts["skipped"]))
-cat(sprintf("Unsupported normalization settings: %d.\n", analysis_counts["unsupported"]))
+cat(sprintf("Unsupported settings: %d.\n", analysis_counts["unsupported"]))
 cat("Finished analysis shard ", options$shard_index, " of ",
     options$shard_count, ". Manifest: ", manifest_path, "\n", sep = "")

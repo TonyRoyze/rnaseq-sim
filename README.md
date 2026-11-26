@@ -57,18 +57,27 @@ source("scripts/de_analysis/method_settings.R")
 
 See [docs](docs/README.md) for the full runbook, module map and future-agent notes.
 
-### Sparse normalization outcomes
+### Unsupported analysis outcomes
 
-If no gene has positive counts in every sample, analysis records the following
-settings as `unsupported` with the reason in the analysis manifest:
+Analysis records known deterministic method/setting breakdowns as `unsupported`
+with a categorized reason in the analysis manifest:
 
-- RLE for edgeR LRT, edgeR QLF, voom, Wilcoxon, and T.test
-- Default AH2010 normalization for NBPSeq
-- Geometric normalization for ABSSeq
-- Legacy DESeq size-factor estimation and DESeq2 ratio size-factor estimation
+- **Sparse normalization undefined** (when no gene has positive counts in every sample):
+  - RLE for edgeR LRT, edgeR QLF, voom, Wilcoxon, and T.test
+  - Default AH2010 normalization for NBPSeq
+  - Geometric normalization for ABSSeq
+  - Legacy DESeq size-factor estimation and DESeq2 ratio size-factor estimation
+- **Dispersion-model breakdown** (typically on underdispersed or Poisson data):
+  - Legacy DESeq parametric dispersion estimation failures (`Parametric dispersion fit failed`, `object 'fit' not found`, or `missing value where TRUE/FALSE needed` during dispersion estimation)
+  - DESeq2 dispersion-trend collapse (`all gene-wise dispersion estimates are within 2 orders of magnitude`)
+  - ABSSeq dispersion-model failures (`All dispersions is <= 0!`, `newsplit: out of vertex space`, or `missing value where TRUE/FALSE needed`)
+- **Solver/p-value estimation breakdown:**
+  - DESeq2 `size_factor-iterate` non-convergence
+  - NBPSeq `qvalue`/`pi0est` failure (`The estimated pi0 <= 0`)
 
 These settings count toward batch completion and produce no result RDS.
 Other settings still run on the same dataset. Unexpected analysis errors stay
 `failed`. The runner continues to later batches and leaves the affected
 inputs available for retry. When summarizing the benchmark, report unsupported
-counts against all assigned replicates and compute metrics from completed fits.
+counts (and reason categories) against all assigned replicates and compute
+metrics from completed fits.

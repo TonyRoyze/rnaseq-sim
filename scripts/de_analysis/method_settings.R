@@ -115,6 +115,49 @@ sparse_normalization_reason <- function(counts, setting) {
   NULL
 }
 
+# Known deterministic model/solver breakdowns (e.g. dispersion-trend failure on
+# underdispersed or Poisson data, or iterative size-factor non-convergence) are
+# recorded as terminal unsupported outcomes while unexpected errors stay failed.
+unsupported_analysis_reason <- function(error, setting) {
+  msg <- if (inherits(error, "condition")) conditionMessage(error) else as.character(error)[1L]
+  if (is.na(msg) || !nzchar(msg)) return(NULL)
+  clean <- trimws(gsub("[[:space:]]+", " ", msg))
+  method <- setting$method
+  args <- setting$args
+
+  if (identical(method, "DESeq") &&
+      startsWith(clean, "DESeq dispersion estimation: ") &&
+      (grepl("Parametric dispersion fit failed", clean, fixed = TRUE) ||
+       grepl("object 'fit' not found", clean, fixed = TRUE) ||
+       grepl("missing value where TRUE/FALSE needed", clean, fixed = TRUE))) {
+    return(paste0("Dispersion model unsupported: ", clean))
+  }
+
+  if (identical(method, "DESeq2")) {
+    if (grepl("all gene-wise dispersion estimates are within 2 orders of magnitude", clean, fixed = TRUE)) {
+      return(paste0("Dispersion model unsupported: ", clean))
+    }
+    if (identical(args$size_factor, "iterate") &&
+        grepl("iterative size factor normalization did not converge", clean, fixed = TRUE)) {
+      return(paste0("Size-factor estimation did not converge: ", clean))
+    }
+  }
+
+  if (identical(method, "ABSSeq") &&
+      (grepl("All dispersions is <= 0! The program stops!", clean, fixed = TRUE) ||
+       grepl("newsplit: out of vertex space", clean, fixed = TRUE) ||
+       grepl("missing value where TRUE/FALSE needed", clean, fixed = TRUE))) {
+    return(paste0("Dispersion model unsupported: ", clean))
+  }
+
+  if (identical(method, "NBPSeq") &&
+      grepl("The estimated pi0 <= 0", clean, fixed = TRUE)) {
+    return(paste0("P-value/q-value estimation unsupported: ", clean))
+  }
+
+  NULL
+}
+
 normalization_factors <- function(counts, method) {
   y <- edgeR::DGEList(counts = counts)
   if (identical(method, "none")) {
