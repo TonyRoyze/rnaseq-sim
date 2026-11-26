@@ -454,29 +454,27 @@ Restart the pipeline with the same experiment flags, separately for each
 worker. Migration does not run analysis itself. Old status logs remain in
 place; fresh batch status logs are written when the pipeline resumes.
 
-## Copy results to a portable disk
+## Export compact results to a portable disk
 
-In PowerShell, replace `E:` with your portable disk drive letter:
+In PowerShell, replace `E:` with your portable disk drive letter (or use a local
+staging folder such as `results_export` before `scp`):
 
 ```powershell
-Rscript scripts/result_transfer/export_results.R --destination "E:/RNA-results"
+Rscript --vanilla scripts/result_transfer/export_results.R --destination "E:/RNA-results" --gzip
 ```
 
-The source defaults to `results/custom_simulation_pipeline_v5.2`. Override with
-`--source "C:/path/to/results/custom_simulation_pipeline_v5.2"` if needed.
-The export includes saved analysis result RDS files, analysis manifests,
-pipeline run logs, worker options and completed-batch markers. It excludes simulated datasets,
-parameter caches and simulation logs. It also includes saved results from
-unfinished batches; use complete.rds and manifest statuses to assess completion.
-For a stable snapshot, stop workers first. A file that changes while copying
-causes an error; rerun to retry. Copies are checksum-verified and unchanged
-files are skipped when rerunning. Source files are never removed or modified.
-Analysis RDS filenames are shortened to content checksums for Windows path
-compatibility; export_index.csv maps original paths to exported paths.
-Embedded original input paths are historical metadata and need not exist on
-the analysis computer. Each RDS still contains its dataset/method/settings IDs
-and metrics. The export does not aggregate replicates. Rerunning adds or
-updates results; it does not delete older exports from the portable disk.
+By default, the exporter combines both `results/assignments_100_v5` and
+`results/assignments_100_v5_gamma_count` while ignoring
+`*_generalized_poisson_backup`, writing one file per config (e.g.
+`config-001-NBPSeq.csv`, or `.csv.gz` with `--gzip`). Override with `--source`
+(repeatable, or pointing at a parent `results/` or single `config-NNN-*`
+folder). Each row contains scenario metadata, method setting arguments, and
+evaluation metrics (including precision, F1, FPR, specificity, average
+precision, and confusion counts derived from `gene_results`), omitting the large
+per-gene tables. It excludes simulated datasets, parameter caches, and temporary
+`.tmp` files, and never modifies source files. Rerunning into the same
+destination skips already-exported files; pass `--refresh` to re-read existing
+files.
 
 ## Pipeline console status and run logs
 

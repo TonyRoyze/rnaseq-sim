@@ -122,34 +122,32 @@ The same R migration commands work on macOS/Linux with appropriate drive paths.
 - This tool does not change the experiment, redistribute jobs between configs,
   merge different assignments, or convert old-version datasets to version 5.2.
 
-## Export completed analysis files with short names
+## Export compact per-config results (`<config>.csv` / `<config>.csv.gz`)
 
-From the project folder, run this PowerShell command to export every numbered
-assignment to a drive or a separate folder.
-
-```powershell
-Rscript --vanilla scripts/result_transfer/export_results.R --source results/assignments_100_v5_gamma_count --destination "E:/RNA-results"
-```
-
-For a single assignment, point `--source` at its `config-NNN-*` folder. For
-older output, supply its existing source folder and use a
-separate destination. Assignment exports contain finalized analysis RDS files,
-including successful results from partial batches. Files use paths such as
-`030/000001.rds`. Keep `export_index.csv` with them. It records each original
-path, short path, and MD5 hash. Rerunning an export reuses indexed names for
-unchanged files. Exporting a single config preserves other indexed configs.
-
-To verify and copy an export while retaining its short paths, run this from
-the workspace root:
+From the project folder, run this PowerShell command to export finalized analysis
+results into one compact CSV per config (e.g. `config-001-NBPSeq.csv`, or
+`.csv.gz` with `--gzip`):
 
 ```powershell
-Rscript --vanilla import_results.R --source "E:/RNA-results" --destination "C:/RNA-results" --layout short
+Rscript --vanilla scripts/result_transfer/export_results.R --destination results_export --gzip
 ```
 
-The import default restores the original indexed paths. The exporter also
-supports the older shard/batch pipeline and retains its existing hash-based
-naming and metadata. Use `migrate_assignment.R --include-datasets` for a full
-assignment resume transfer.
+By default (without `--source`), the script automatically combines both
+`results/assignments_100_v5` and `results/assignments_100_v5_gamma_count` into
+one file per config and ignores `*_generalized_poisson_backup`. When the same
+`(dataset_id, method, setting_id)` exists in both folders, the newer
+`assignments_100_v5_gamma_count` result takes precedence. Omit `--gzip` to write
+uncompressed `<config>.csv` files, or pass `--source` (once or multiple times)
+to target specific directories.
+
+Each row summarizes one finalized dataset × method × setting `.rds` file
+(scenario metadata, method setting arguments, summary metrics, and precision /
+F1 / FPR / specificity / average precision / confusion counts computed from
+`gene_results`), omitting the large per-gene tables. Source files are never
+modified. Rerunning into the same destination skips already-exported files;
+pass `--refresh` to re-read existing entries. The exporter also supports the
+older shard/batch pipeline. Use `migrate_assignment.R --include-datasets` if you
+need a full assignment transfer with raw `.rds` files and generated datasets.
 
 ## Export logs separately
 
