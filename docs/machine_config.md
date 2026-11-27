@@ -204,3 +204,18 @@ To transfer a stopped assignment to another computer and resume it, use
 Preview is the default; `--apply` copies and verifies results, status, logs and
 configuration while preserving the source. Generated datasets are excluded by
 default. Add `--include-datasets` only for a full transfer to resume elsewhere.
+
+To free space on a stopped `Stage: both` assignment, pass its configured
+`Output` directory to the cleanup script. Run these commands from the project
+directory, substituting the output path for your assignment.
+
+```sh
+Rscript scripts/simulation_pipeline/cleanup_datasets.R results/machine_run_002_gamma_count
+Rscript scripts/simulation_pipeline/cleanup_datasets.R results/machine_run_002_gamma_count --apply
+```
+
+The first command reports eligible files and their size. The second removes
+generated datasets from batches with a completion marker, terminal analysis
+statuses, and all successful result files present. It keeps analysis outputs,
+manifests, and inputs for unfinished batches. The assignment can still resume
+with the same configuration.
