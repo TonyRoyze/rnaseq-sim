@@ -1,6 +1,14 @@
 #!/usr/bin/env Rscript
 # Migrate one stopped generalized-Poisson assignment in place.
 migrate_gamma_count <- function(config, root, apply = FALSE) {
+  trace_enabled <- identical(Sys.getenv("RNA_MIGRATION_TRACE"), "1")
+  trace <- function(step, path) {
+    if (trace_enabled) {
+      cat("Migration trace | ", step, " | ", path, "\n", sep = "", file = stderr())
+      flush(stderr())
+    }
+  }
+  trace("resolve assignment", root)
   root <- normalizePath(root, winslash = "/", mustWork = TRUE)
   backup <- file.path(paste0(dirname(root), "_generalized_poisson_backup"), basename(root))
   state <- file.path(root, "machine_options.rds")
@@ -11,6 +19,7 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
     on.exit(unlink(lock, recursive = TRUE), add = TRUE)
   } else if (dir.exists(lock)) stop("Assignment is locked: ", root)
 
+  trace("read config", config)
   cfg <- read_machine_config(config)
   if (cfg[["Underdispersion-Model"]] != "gamma_count") stop("Supply a gamma-count config.")
   cfg$Output <- root
@@ -29,6 +38,7 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
     if (file.exists(backup) || file.exists(resume_config))
       stop("Existing backup or resume config. Inspect before applying: ", backup)
   }
+  trace("read saved assignment state", state)
   saved <- readRDS(if (file.exists(old_state)) old_state else state)
   expected <- cfg
   expected[["Underdispersion-Model"]] <- "generalized_poisson"
@@ -39,6 +49,7 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
   repetitions <- cfg$Replicates * if (cfg[["Reference-Mode"]] == "all") 4 else 1
   is_gp <- function(id) grepl("^generalized_poisson_factorial_", basename(gsub("\\\\", "/", id)))
   ranges <- machine_worker_ranges(cfg)
+  trace("discover batch directories", root)
   batches <- list.dirs(root, recursive = TRUE, full.names = TRUE)
   batches <- batches[grepl("^jobs-[0-9]+-[0-9]+$", basename(batches)) &
                        grepl("^worker-[0-9]+$", basename(dirname(batches))) &
@@ -57,6 +68,7 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
         span[2] != min(span[1] + cfg[["Jobs-Per-Batch"]] - 1, ranges$end[worker]))
       stop("Unexpected batch range: ", batch)
     index <- (floor((seq.int(span[1], span[2]) - 1) / repetitions) %% nrow(scenarios)) + 1
+    trace("scan batch files", batch)
     files <- list.files(batch, recursive = TRUE, full.names = TRUE)
     datasets <- files[startsWith(files, paste0(batch, "/datasets/")) & grepl("\\.rds($|\\.)", files)]
     results <- files[startsWith(files, paste0(batch, "/analysis/results/")) & grepl("\\.rds($|\\.)", files)]
@@ -69,7 +81,9 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
     csv <- unique(c(csv, file.path(root, substring(archived, nchar(backup) + 2L))))
     for (path in csv) {
       original <- archive_path(path)
-      rows <- read.csv(if (file.exists(original)) original else path, check.names = FALSE)
+      csv_source <- if (file.exists(original)) original else path
+      trace("read status or manifest", csv_source)
+      rows <- read.csv(csv_source, check.names = FALSE)
       key <- if (basename(path) == "manifest.csv") "dataset_id" else "output_file"
       if (!key %in% names(rows) || anyNA(rows[[key]])) stop("Invalid status file: ", path)
       old <- is_gp(rows[[key]])
@@ -82,6 +96,7 @@ migrate_gamma_count <- function(config, root, apply = FALSE) {
     if (file.exists(marker)) {
       if (!affected) {
         # An invalid marker causes the launcher to stop. Reopen it so absent files can be rebuilt.
+        trace("verify completed batch", marker)
         affected <- !isTRUE(tryCatch(assignment_batch_complete(batch, span[1], span[2], cfg$Stage),
                                      error = function(e) FALSE))
       }

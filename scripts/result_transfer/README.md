@@ -149,6 +149,20 @@ pass `--refresh` to re-read existing entries. The exporter also supports the
 older shard/batch pipeline. Use `migrate_assignment.R --include-datasets` if you
 need a full assignment transfer with raw `.rds` files and generated datasets.
 
+## Convert old indexed exports (`export_index.csv` + `001/000001.rds`)
+
+If you have exports created by the previous `export_results.R` (shortened
+`001/000001.rds` paths alongside `export_index.csv`), convert them directly into
+the same per-config `.csv` / `.csv.gz` format without restoring the `.rds` tree:
+
+```powershell
+Rscript --vanilla scripts/result_transfer/convert_indexed_export.R --source "E:/old-RNA-results" --destination "exports" --gzip
+```
+
+`--source` may be repeated or point at a parent directory containing multiple
+indexed export folders. Add `--verify-md5` to check each `.rds` file against
+`export_index.csv` before reading, and `--refresh` to re-read existing entries.
+
 ## Export logs separately
 
 From the project folder on Windows, run:
