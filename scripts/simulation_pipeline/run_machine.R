@@ -12,15 +12,21 @@ start_pipeline_log()
 pipeline_context('machine launcher')
 args <- commandArgs(TRUE)
 if (any(args %in% c('--help','-h'))) {
-  cat('Usage: Rscript scripts/simulation_pipeline/run_machine.R [--config config/machine.dcf] [--plan-only]\n')
+  cat('Usage: Rscript scripts/simulation_pipeline/run_machine.R [--config config/machine.dcf] [--max-workers N] [--plan-only]\n')
   quit(status=0)
 }
 config_path <- 'config/machine.dcf'
 plan_only <- FALSE
+max_workers <- NULL
 i <- 1L
 while(i<=length(args)) {
   if(args[i]=='--plan-only') { plan_only <- TRUE; i <- i+1L
   } else if(args[i]=='--config' && i<length(args)) { config_path <- args[i+1L]; i <- i+2L
+  } else if(args[i]=='--max-workers' && i<length(args)) {
+    val <- suppressWarnings(as.numeric(args[i+1L]))
+    if(length(val)!=1 || !is.finite(val) || val<1 || val!=floor(val))
+      stop('Expected positive integer: --max-workers')
+    max_workers <- as.integer(val); i <- i+2L
   } else stop('Unknown or incomplete option: ',args[i])
 }
 cfg <- read_machine_config(config_path)
@@ -38,8 +44,10 @@ total <- nrow(scenarios)*as.double(opts$replicates)*if(opts$de_mode=='fixed') le
 if(cfg[['Job-End']]>total) stop('Job-End exceeds experiment size: ',total)
 cat('Original job IDs (inclusive); experiment total:',total,'\n')
 print(ranges,row.names=FALSE)
+active_workers <- if (is.null(max_workers)) nrow(ranges) else min(max_workers, nrow(ranges))
 cat('Methods:',paste(cfg$Methods,collapse=', '),'\n')
 cat('Stage:',cfg$Stage,'| jobs per worker batch:',cfg[['Jobs-Per-Batch']],
+    '| active workers:',active_workers,'of',nrow(ranges),
     '| output:',cfg$Output,'\n')
 if(plan_only) quit(status=0)
 # Apply before spawning processes: each worker owns one CPU thread.
@@ -76,7 +84,8 @@ tryCatch({
   history_path <- file.path(root, 'resume_history.rds')
   history <- if (file.exists(history_path)) readRDS(history_path) else list()
   history[[length(history)+1L]] <- list(at=Sys.time(), version=simulation_version,
-    config=cfg, original=readRDS(state), legacy_resume=legacy_resume)
+    config=cfg, original=readRDS(state), legacy_resume=legacy_resume,
+    active_workers=active_workers)
   saveRDS(history, history_path)
 }, error=function(e) {
   unlink(lock, recursive=TRUE)
@@ -138,12 +147,12 @@ worker_main <- function(row,cfg,simulation_args,root,project_root) {
 }
 run_pool <- function() {
   on.exit(unlink(lock,recursive=TRUE),add=TRUE)
-  cl <- parallel::makePSOCKcluster(nrow(ranges),outfile=file.path(root,'workers.log'))
+  cl <- parallel::makePSOCKcluster(active_workers,outfile=file.path(root,'workers.log'))
   on.exit(tryCatch(parallel::stopCluster(cl), error=function(e) {
     pipeline_status('POOL CLEANUP ERROR', conditionMessage(e))
   }),add=TRUE)
-  tryCatch(parallel::parLapply(cl,lapply(seq_len(nrow(ranges)),function(i) ranges[i,,drop=FALSE]),
-    worker_main,cfg=cfg,simulation_args=simulation_args,root=root,project_root=getwd()),
+  tryCatch(parallel::parLapplyLB(cl,lapply(seq_len(nrow(ranges)),function(i) ranges[i,,drop=FALSE]),
+    worker_main,cfg=cfg,simulation_args=simulation_args,root=root,project_root=getwd(),chunk.size=1L),
     error=function(e) {
       message <- sprintf('%s | worker log: %s', conditionMessage(e), file.path(root,'workers.log'))
       pipeline_status('POOL ERROR', message)

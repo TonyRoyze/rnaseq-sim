@@ -47,9 +47,13 @@ macOS/Linux:
 ./automations/run_machine.sh
 ```
 
-Use `--config config/another-machine.dcf` for another config file. Plan-only
-validates the config and prints ranges without launching workers or creating
-output. The R entry point is `scripts/simulation_pipeline/run_machine.R`.
+Use `--config config/another-machine.dcf` for another config file. Pass
+`--max-workers N` to limit how many worker subranges run concurrently without
+changing `Workers` in the config file or breaking resume compatibility on an
+existing output folder (for example, `.\automations\run_machine.ps1 --config
+config/assignments_100/config-098.dcf --max-workers 3`). Plan-only validates
+the config and prints ranges without launching workers or creating output. The
+R entry point is `scripts/simulation_pipeline/run_machine.R`.
 
 ## CPU, memory and disk
 

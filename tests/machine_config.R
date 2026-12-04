@@ -42,4 +42,21 @@ for(args in list(c('--job-start','0','--job-end','4'),c('--job-start','1.5','--j
 }
 opts$job_end <- 1e10
 stopifnot(inherits(try(make_job_iterator(sc,opts,refs),silent=TRUE),'try-error'))
-cat('PASS: machine splits, exact original job IDs/seeds/truth for all DE/reference modes, batch independence and invalid ranges\n')
+
+rscript <- file.path(R.home('bin'), 'Rscript')
+plan_capped <- system2(rscript, c('--vanilla', 'scripts/simulation_pipeline/run_machine.R',
+  '--config', 'config/machine.dcf', '--max-workers', '3', '--plan-only'),
+  stdout = TRUE, stderr = TRUE)
+stopifnot(is.null(attr(plan_capped, 'status')),
+          any(grepl('active workers: 3 of 6', plan_capped, fixed = TRUE)))
+plan_clamped <- system2(rscript, c('--vanilla', 'scripts/simulation_pipeline/run_machine.R',
+  '--config', 'config/machine.dcf', '--max-workers', '99', '--plan-only'),
+  stdout = TRUE, stderr = TRUE)
+stopifnot(is.null(attr(plan_clamped, 'status')),
+          any(grepl('active workers: 6 of 6', plan_clamped, fixed = TRUE)))
+for (bad_args in list(c('--max-workers', '0'), c('--max-workers', '1.5'), c('--max-workers'))) {
+  bad_out <- suppressWarnings(system2(rscript, c('--vanilla', 'scripts/simulation_pipeline/run_machine.R',
+    '--config', 'config/machine.dcf', bad_args, '--plan-only'), stdout = TRUE, stderr = TRUE))
+  stopifnot(!is.null(attr(bad_out, 'status')) && attr(bad_out, 'status') != 0L)
+}
+cat('PASS: machine splits, exact original job IDs/seeds/truth for all DE/reference modes, batch independence, --max-workers and invalid ranges\n')
