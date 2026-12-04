@@ -15,6 +15,8 @@ deseq2_iterate <- get_setting("DESeq2", "size_factor-iterate")
 absseq_default <- get_setting("ABSSeq", "package-default")
 absseq_total <- get_setting("ABSSeq", "norm_method-total")
 nbpseq_default <- get_setting("NBPSeq", "default")
+ttest_rle <- get_setting("T.test", "norm_method-RLE")
+ttest_default <- get_setting("T.test", "default")
 
 # DESeq dispersion estimation failures
 r1 <- unsupported_analysis_reason(
@@ -79,6 +81,16 @@ r11 <- unsupported_analysis_reason(
 stopifnot(
   startsWith(r11, "P-value/q-value estimation unsupported: "),
   is.null(unsupported_analysis_reason(simpleError("ERROR: The estimated pi0 <= 0"), deseq2_default))
+)
+
+# T.test constant-variance failure (e.g. RLE single-gene cancellation with 1-ULP jitter)
+r12 <- unsupported_analysis_reason(simpleError("data are essentially constant"), ttest_rle)
+r13 <- unsupported_analysis_reason(simpleError("data are essentially constant"), ttest_default)
+stopifnot(
+  startsWith(r12, "Test unsupported: "),
+  startsWith(r13, "Test unsupported: "),
+  is.null(unsupported_analysis_reason(simpleError("data are essentially constant"), deseq2_default)),
+  is.null(unsupported_analysis_reason(simpleError("cannot open the connection"), ttest_rle))
 )
 
 # Manifest with mixed complete + unsupported rows completes batch cleanly

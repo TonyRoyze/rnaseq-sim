@@ -155,6 +155,11 @@ unsupported_analysis_reason <- function(error, setting) {
     return(paste0("P-value/q-value estimation unsupported: ", clean))
   }
 
+  if (identical(method, "T.test") &&
+      grepl("data are essentially constant", clean, fixed = TRUE)) {
+    return(paste0("Test unsupported: ", clean))
+  }
+
   NULL
 }
 

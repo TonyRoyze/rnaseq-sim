@@ -71,9 +71,10 @@ with a categorized reason in the analysis manifest:
   - Legacy DESeq parametric dispersion estimation failures (`Parametric dispersion fit failed`, `object 'fit' not found`, or `missing value where TRUE/FALSE needed` during dispersion estimation)
   - DESeq2 dispersion-trend collapse (`all gene-wise dispersion estimates are within 2 orders of magnitude`)
   - ABSSeq dispersion-model failures (`All dispersions is <= 0!`, `newsplit: out of vertex space`, or `missing value where TRUE/FALSE needed`)
-- **Solver/p-value estimation breakdown:**
+- **Solver/test estimation breakdown:**
   - DESeq2 `size_factor-iterate` non-convergence
   - NBPSeq `qvalue`/`pi0est` failure (`The estimated pi0 <= 0`)
+  - T.test constant-variance failure (`data are essentially constant`, e.g. under sparse RLE normalization with a single all-positive gene)
 
 These settings count toward batch completion and produce no result RDS.
 Other settings still run on the same dataset. Unexpected analysis errors stay
