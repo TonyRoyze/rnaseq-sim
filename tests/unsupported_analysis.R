@@ -78,9 +78,15 @@ r11 <- unsupported_analysis_reason(
   simpleError("ERROR: The estimated pi0 <= 0. Check that you have valid p-values or use a different range of lambda."),
   nbpseq_default
 )
+r11b <- unsupported_analysis_reason(
+  simpleError("missing or infinite values in inputs are not allowed"),
+  nbpseq_default
+)
 stopifnot(
   startsWith(r11, "P-value/q-value estimation unsupported: "),
-  is.null(unsupported_analysis_reason(simpleError("ERROR: The estimated pi0 <= 0"), deseq2_default))
+  startsWith(r11b, "P-value/q-value estimation unsupported: "),
+  is.null(unsupported_analysis_reason(simpleError("ERROR: The estimated pi0 <= 0"), deseq2_default)),
+  is.null(unsupported_analysis_reason(simpleError("missing or infinite values in inputs are not allowed"), deseq2_default))
 )
 
 # T.test constant-variance failure (e.g. RLE single-gene cancellation with 1-ULP jitter)

@@ -73,7 +73,7 @@ with a categorized reason in the analysis manifest:
   - ABSSeq dispersion-model failures (`All dispersions is <= 0!`, `newsplit: out of vertex space`, or `missing value where TRUE/FALSE needed`)
 - **Solver/test estimation breakdown:**
   - DESeq2 `size_factor-iterate` non-convergence
-  - NBPSeq `qvalue`/`pi0est` failure (`The estimated pi0 <= 0`)
+  - NBPSeq `qvalue`/`pi0est` failure (`The estimated pi0 <= 0` or `missing or infinite values in inputs are not allowed`)
   - T.test constant-variance failure (`data are essentially constant`, e.g. under sparse RLE normalization with a single all-positive gene)
 
 These settings count toward batch completion and produce no result RDS.

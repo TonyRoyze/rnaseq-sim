@@ -151,7 +151,8 @@ unsupported_analysis_reason <- function(error, setting) {
   }
 
   if (identical(method, "NBPSeq") &&
-      grepl("The estimated pi0 <= 0", clean, fixed = TRUE)) {
+      (grepl("The estimated pi0 <= 0", clean, fixed = TRUE) ||
+       grepl("missing or infinite values in inputs are not allowed", clean, fixed = TRUE))) {
     return(paste0("P-value/q-value estimation unsupported: ", clean))
   }
 
