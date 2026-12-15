@@ -10,12 +10,13 @@ opts <- list(
   sources = character(),
   destination = NULL,
   gzip = FALSE,
-  refresh = FALSE
+  refresh = FALSE,
+  verbose = FALSE
 )
 
 if (!length(args) || any(args %in% c('--help', '-h'))) {
   cat(
-    'Usage: Rscript scripts/result_transfer/export_results.R --destination DIR [--source PATH ...] [--gzip] [--refresh]\n',
+    'Usage: Rscript scripts/result_transfer/export_results.R --destination DIR [--source PATH ...] [--gzip] [--refresh] [--verbose]\n',
     'Writes one compact CSV per config (e.g. config-001-NBPSeq.csv, or .csv.gz with --gzip),\n',
     'combining results from both results/assignments_100_v5 and results/assignments_100_v5_gamma_count\n',
     'while ignoring *_generalized_poisson_backup folders.\n',
@@ -23,6 +24,7 @@ if (!length(args) || any(args %in% c('--help', '-h'))) {
     'assignments_100_v5 and assignments_100_v5_gamma_count). For a single config or legacy shard/batch\n',
     'source, --destination may also be an explicit .csv or .csv.gz file path.\n',
     'Rerunning skips already-exported files unless --refresh is set.\n',
+    'Pass --verbose to print each file path before reading it.\n',
     sep=''
   )
   quit(status=0L)
@@ -37,6 +39,11 @@ while (i <= length(args)) {
   }
   if (args[i] == '--refresh') {
     opts$refresh <- TRUE
+    i <- i + 1L
+    next
+  }
+  if (args[i] == '--verbose') {
+    opts$verbose <- TRUE
     i <- i + 1L
     next
   }
@@ -182,10 +189,10 @@ if (assignment) {
     }
 
     # Combine files across matching roots; later source roots override identical config-relative paths.
-    chosen_files <- character()
-    chosen_rel <- character()
-    chosen_key <- character()
-    chosen_priority <- integer()
+    all_files <- character()
+    all_rel <- character()
+    all_key <- character()
+    all_priority <- integer()
     for (entry_idx in seq_along(matches)) {
       entry <- matches[[entry_idx]]
       found <- collect_config_files(entry$dir)
@@ -194,22 +201,17 @@ if (assignment) {
       cfg_rel <- substring(chartr('\\', '/', found), nchar(rel_base_clean) + 2L)
       # Prefix with root folder name when multiple roots are combined so incremental exports detect newer roots.
       full_rel <- if (length(source_roots) > 1L) paste0(entry$root_label, '/', cfg_rel) else cfg_rel
-      # Deduplicate identical config-relative paths (later source root wins).
-      for (m in seq_along(found)) {
-        pos <- match(cfg_rel[m], chosen_key)
-        if (is.na(pos)) {
-          chosen_key <- c(chosen_key, cfg_rel[m])
-          chosen_files <- c(chosen_files, found[m])
-          chosen_rel <- c(chosen_rel, full_rel[m])
-          chosen_priority <- c(chosen_priority, entry_idx)
-        } else {
-          chosen_files[pos] <- found[m]
-          chosen_rel[pos] <- full_rel[m]
-          chosen_priority[pos] <- entry_idx
-        }
-      }
+      all_files <- c(all_files, found)
+      all_rel <- c(all_rel, full_rel)
+      all_key <- c(all_key, cfg_rel)
+      all_priority <- c(all_priority, rep.int(entry_idx, length(found)))
     }
-    if (!length(chosen_files)) next
+    if (!length(all_files)) next
+    keep <- !duplicated(all_key, fromLast=TRUE)
+    chosen_files <- all_files[keep]
+    chosen_rel <- all_rel[keep]
+    chosen_key <- all_key[keep]
+    chosen_priority <- all_priority[keep]
     ord <- order(chosen_priority, chosen_key)
     export_jobs[[length(export_jobs) + 1L]] <- list(
       name = config_name,
@@ -235,38 +237,34 @@ if (assignment) {
   }
 } else {
   # Legacy shard/batch layout.
-  chosen_files <- character()
-  chosen_rel <- character()
-  chosen_key <- character()
-  chosen_priority <- integer()
+  all_files <- character()
+  all_rel <- character()
+  all_key <- character()
+  all_priority <- integer()
   for (r_idx in seq_along(source_roots)) {
     r <- source_roots[r_idx]
-    all_files <- sort(list.files(r, pattern='[.]rds$', recursive=TRUE, full.names=TRUE))
-    all_files <- all_files[!grepl('[.]tmp([.]|$)', basename(all_files))]
+    found_all <- sort(list.files(r, pattern='[.]rds$', recursive=TRUE, full.names=TRUE))
+    found_all <- found_all[!grepl('[.]tmp([.]|$)', basename(found_all))]
     r_clean <- sub('/$', '', chartr('\\', '/', r))
-    rel_all <- substring(chartr('\\', '/', all_files), nchar(r_clean) + 2L)
-    keep <- grepl('^shard-[0-9]+-of-[0-9]+/batch-[0-9]+/analysis/results/.+[.]rds$', rel_all)
-    found <- all_files[keep]
-    cfg_rel <- rel_all[keep]
+    rel_all <- substring(chartr('\\', '/', found_all), nchar(r_clean) + 2L)
+    keep_rel <- grepl('^shard-[0-9]+-of-[0-9]+/batch-[0-9]+/analysis/results/.+[.]rds$', rel_all)
+    found <- found_all[keep_rel]
+    cfg_rel <- rel_all[keep_rel]
     if (!length(found)) next
     full_rel <- if (length(source_roots) > 1L) paste0(basename(r), '/', cfg_rel) else cfg_rel
-    for (m in seq_along(found)) {
-      pos <- match(cfg_rel[m], chosen_key)
-      if (is.na(pos)) {
-        chosen_key <- c(chosen_key, cfg_rel[m])
-        chosen_files <- c(chosen_files, found[m])
-        chosen_rel <- c(chosen_rel, full_rel[m])
-        chosen_priority <- c(chosen_priority, r_idx)
-      } else {
-        chosen_files[pos] <- found[m]
-        chosen_rel[pos] <- full_rel[m]
-        chosen_priority[pos] <- r_idx
-      }
-    }
+    all_files <- c(all_files, found)
+    all_rel <- c(all_rel, full_rel)
+    all_key <- c(all_key, cfg_rel)
+    all_priority <- c(all_priority, rep.int(r_idx, length(found)))
   }
-  if (!length(chosen_files)) {
+  if (!length(all_files)) {
     stop('No finalized analysis files found. Check --source and the analysis/results folders.')
   }
+  keep <- !duplicated(all_key, fromLast=TRUE)
+  chosen_files <- all_files[keep]
+  chosen_rel <- all_rel[keep]
+  chosen_key <- all_key[keep]
+  chosen_priority <- all_priority[keep]
   out_file <- if (explicit_file) {
     file.path(dest_dir_norm, basename(dest_arg))
   } else {
@@ -444,11 +442,19 @@ for (job in export_jobs) {
     next
   }
 
+  cat(sprintf('[%s] Reading %d new files (%d reused)...\n', job$name, length(to_read), sum(already_exported)))
+  flush.console()
   rows <- vector('list', length(to_read))
   for (k in seq_along(to_read)) {
     idx <- to_read[k]
     file <- files[idx]
-    result <- readRDS(file)
+    if (opts$verbose) {
+      cat(sprintf('[%s] [%d/%d] %s\n', job$name, k, length(to_read), file))
+      flush.console()
+    }
+    result <- tryCatch(readRDS(file), error=function(e) {
+      stop('Failed to read RDS file: ', file, ' | ', conditionMessage(e), call.=FALSE)
+    })
     rows[[k]] <- c(
       list(
         result_file = relative[idx],
