@@ -72,6 +72,16 @@ PowerShell, and rerun the setup script. If it is already installed in a
 nonstandard location, add its `usr\bin` directory to `PATH` first. For
 example, the standard location is `C:\rtools43\usr\bin`.
 
+## ROTS-only setup for added computers
+
+Added machines that will run the ROTS continuation configs can use the smaller package setup instead of restoring the complete benchmark environment:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\automations/setup_windows_rots.ps1
+```
+
+This installs locked ROTS 1.30.0, edgeR 4.0.16, COMPoissonReg 0.8.2, and their dependencies. It still checks Git LFS and the reference data, requires R 4.3.3 and Rtools43, and performs a plan-only runner check. Use `docs/rots_assignments_101.md` to select the configs.
+
 ## 4. Create the project-local R environment
 
 From the repository root, run:
