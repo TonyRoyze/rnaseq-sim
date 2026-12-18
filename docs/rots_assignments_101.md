@@ -26,3 +26,29 @@ Rscript --vanilla scripts/simulation_pipeline/run_machine.R --config config/assi
 ```
 
 Use the corresponding config filename for each machine. Results are in a new output tree and should be included when the ROTS result exports are next combined.
+
+## Launch a config in the background from PowerShell
+
+From the repository root, load the helper and launch the config assigned to this computer:
+
+```powershell
+. .\automations\run_config_background.ps1
+$run = run-config 101
+$run
+```
+
+Replace `101` with the computer's assigned config number (101–277). The helper starts a separate process, so it continues after you close that PowerShell window. It prints the process ID and stdout/stderr log paths. Logs are written under `results/assignments_101_ROTS/run-logs/`.
+
+To follow the output log while connected:
+
+```powershell
+Get-Content $run.StdoutLog -Wait
+```
+
+To check completion later, use the config's output folder, for example:
+
+```powershell
+Rscript --vanilla scripts/simulation_pipeline/progress.R --output results/assignments_101_ROTS/config-101-ROTS
+```
+
+Close the PowerShell window without signing out of Windows. A shutdown or sign-out ends the computer's process; the run can resume from the same output folder after restart.
